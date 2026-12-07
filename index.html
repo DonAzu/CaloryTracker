@@ -146,6 +146,35 @@
       overflow-wrap: anywhere;
     }
     .examples li + li { margin-top: 3px; }
+    .cat h2 small { font-size: 0.8rem; font-weight: 500; color: var(--muted); margin-left: 4px; }
+
+    /* Sport: Gewicht */
+    .weight {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .weight label { font-weight: 600; }
+    .weight .field { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+    .weight input {
+      width: 80px;
+      font: inherit;
+      font-weight: 700;
+      text-align: right;
+      padding: 8px 10px;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .result .split { color: var(--muted); font-size: 0.95rem; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .entry .val.minus { color: var(--accent); }
 
     /* Tagesübersicht */
     .result {
@@ -234,24 +263,35 @@
   </div>
 
   <nav class="tabs" role="tablist">
-    <button id="tabAdd" role="tab" aria-selected="true" aria-controls="pageAdd" type="button">Erfassen</button>
-    <button id="tabDay" role="tab" aria-selected="false" aria-controls="pageDay" type="button">Heute</button>
+    <button id="tabAdd" role="tab" aria-selected="true" aria-controls="pageAdd" type="button">Kalorien</button>
+    <button id="tabSport" role="tab" aria-selected="false" aria-controls="pageSport" type="button">Sport</button>
+    <button id="tabDay" role="tab" aria-selected="false" aria-controls="pageDay" type="button">Bilanz</button>
   </nav>
 
   <section id="pageAdd" role="tabpanel"></section>
 
+  <section id="pageSport" role="tabpanel" hidden>
+    <div class="weight">
+      <label for="weight">Körpergewicht</label>
+      <span class="field"><input id="weight" type="number" inputmode="decimal" min="30" max="250" step="0.5"> kg</span>
+    </div>
+    <div id="sportCats"></div>
+    <p class="hint">Verbrauch = MET-Wert × Gewicht × Dauer. Ändert sich das Gewicht, werden die heutigen Sport-Einträge neu berechnet.</p>
+  </section>
+
   <section id="pageDay" role="tabpanel" hidden>
     <div class="result">
-      <div class="label">Heute gegessen &amp; getrunken</div>
+      <div class="label">Bilanz heute</div>
       <div class="kcal" id="dayTotal">0</div>
-      <div class="note" id="dayNote">kcal</div>
+      <div class="note" id="dayNote">kcal netto</div>
+      <div class="split" id="daySplit"></div>
     </div>
     <div class="card" id="list"></div>
     <button id="clearAll" class="btn-wide" type="button">Alles löschen</button>
-    <p class="hint">Gezählt wird jeweils der Mittelwert des Bereichs. Am nächsten Tag wird die Liste automatisch geleert.</p>
+    <p class="hint">Essen zählt jeweils mit dem Mittelwert des Bereichs, Sport nach Dauer und Gewicht. Am nächsten Tag wird die Liste automatisch geleert.</p>
   </section>
 
-  <p class="hint version">Version v1</p>
+  <p class="hint version">Version v2</p>
 </main>
 
 <div class="toast" id="toast" role="status" aria-live="polite">
@@ -311,6 +351,19 @@
       ]
     }
   ];
+  // Sport: MET-Werte (Compendium of Physical Activities), Verbrauch = MET × kg × Stunden
+  const MINUTES = [15, 30, 45, 60];
+  const SPORTS = [
+    { id: 'spazieren', name: 'Spazieren', emoji: '🚶', met: 3.5, pace: 'zügig, ca. 5 km/h' },
+    { id: 'joggen', name: 'Joggen', emoji: '🏃', met: 9.0, pace: 'locker, ca. 9–10 km/h' },
+    { id: 'rad', name: 'Radfahren', emoji: '🚴', met: 7.0, pace: 'ca. 18–20 km/h' }
+  ];
+  const SPORT = Object.fromEntries(SPORTS.map(s => [s.id, s]));
+  const WEIGHT_KEY = 'kalorienzaehler-gewicht';
+  let weight = 88;
+  const sportKcal = (sid, lvl) => Math.round(SPORT[sid].met * weight * MINUTES[lvl] / 60);
+  const entryKcal = e => e.sport ? sportKcal(e.cat, e.lvl) : e.kcal;
+
   const CAT = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
   const mean = r => Math.round((r[0] + r[1]) / 2);
   const num = n => n.toLocaleString('de-DE');
@@ -319,11 +372,13 @@
   const clock = ts => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
   // Gespeichert: { day: 'YYYY-MM-DD', entries: [{ id, cat, lvl, kcal, ts }] }
+  // Sport-Einträge: { id, sport: true, cat: Sportart, lvl: Index in MINUTES, ts } – kcal wird live berechnet
   let state = { day: dateKey(new Date()), entries: [] };
 
   function load() {
     try { state = JSON.parse(localStorage.getItem(KEY)) || state; } catch {}
     if (!Array.isArray(state.entries)) state.entries = [];
+    try { const w = parseFloat(localStorage.getItem(WEIGHT_KEY)); if (w >= 30 && w <= 250) weight = w; } catch {}
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
@@ -375,6 +430,52 @@
     if (navigator.vibrate) navigator.vibrate(15);
   });
 
+  // ---------- Sport ----------
+  const $pageSport = document.getElementById('pageSport');
+  document.getElementById('sportCats').innerHTML = SPORTS.map(s => `
+    <div class="cat">
+      <h2>${s.emoji} ${s.name}<small>${s.pace}</small></h2>
+      <div class="levels">
+        ${MINUTES.map((m, i) => `
+          <div class="level">
+            <button class="tile" type="button" data-cat="${s.id}" data-lvl="${i}" style="--lc: var(--l${i + 1})"
+                    aria-label="${s.name} ${m} Minuten hinzufügen">
+              <span class="emoji" aria-hidden="true">${s.emoji}</span>
+              <span class="dots" aria-hidden="true">${[0, 1, 2, 3].map(d => `<i class="${d <= i ? '' : 'off'}"></i>`).join('')}</span>
+              <span class="name">${m} min</span>
+              <span class="range"></span>
+              <span class="badge" hidden></span>
+            </button>
+          </div>`).join('')}
+      </div>
+    </div>`).join('');
+
+  $pageSport.addEventListener('click', e => {
+    const tile = e.target.closest('.tile');
+    if (!tile) return;
+    checkDay();
+    const cat = tile.dataset.cat, lvl = +tile.dataset.lvl;
+    const entry = { id: Date.now() + Math.random(), sport: true, cat, lvl, ts: Date.now() };
+    state.entries.push(entry);
+    save();
+    render();
+    lastAdded = entry.id;
+    showToast(`−${num(sportKcal(cat, lvl))} kcal · ${SPORT[cat].name} ${MINUTES[lvl]} min`);
+    if (navigator.vibrate) navigator.vibrate(15);
+  });
+
+  const $weight = document.getElementById('weight');
+  $weight.addEventListener('change', () => {
+    const w = parseFloat($weight.value.replace(',', '.'));
+    if (w >= 30 && w <= 250) {
+      weight = w;
+      try { localStorage.setItem(WEIGHT_KEY, String(w)); } catch {}
+      render();
+    } else {
+      $weight.value = weight;
+    }
+  });
+
   // ---------- Toast mit Rückgängig ----------
   const $toast = document.getElementById('toast');
   let toastTimer = null;
@@ -410,29 +511,51 @@
   });
 
   function render() {
-    const total = state.entries.reduce((s, e) => s + e.kcal, 0);
-    document.getElementById('headTotal').textContent = `${num(total)} kcal`;
-    document.getElementById('dayTotal').textContent = num(total);
-    const n = state.entries.length;
-    document.getElementById('dayNote').textContent = `kcal · ${n} ${n === 1 ? 'Eintrag' : 'Einträge'}`;
+    // Unbekannte Einträge (z. B. aus älteren Versionen) überspringen
+    const entries = state.entries.filter(e => e.sport ? SPORT[e.cat] : CAT[e.cat]);
+    const food = entries.filter(e => !e.sport).reduce((s, e) => s + e.kcal, 0);
+    const sport = entries.filter(e => e.sport).reduce((s, e) => s + entryKcal(e), 0);
+    const net = food - sport;
+    document.getElementById('headTotal').textContent = `${num(net)} kcal`;
+    document.getElementById('dayTotal').textContent = num(net);
+    const n = entries.length;
+    document.getElementById('dayNote').textContent = `kcal netto · ${n} ${n === 1 ? 'Eintrag' : 'Einträge'}`;
+    document.getElementById('daySplit').textContent = `${num(food)} gegessen − ${num(sport)} Sport`;
     document.getElementById('clearAll').disabled = n === 0;
 
     // Neueste oben
-    $list.innerHTML = n ? state.entries.slice().reverse().map(e => {
-      const c = CAT[e.cat], r = c.levels[e.lvl].range;
+    $list.innerHTML = n ? entries.slice().sort((a, b) => b.ts - a.ts).map(e => {
+      let emoji, name, detail, val;
+      if (e.sport) {
+        const s = SPORT[e.cat];
+        emoji = s.emoji; name = s.name;
+        detail = `${MINUTES[e.lvl]} min · ${s.pace}`;
+        val = `−${num(entryKcal(e))}`;
+      } else {
+        const c = CAT[e.cat], r = c.levels[e.lvl].range;
+        emoji = c.emoji; name = c.name;
+        detail = `${LEVELS[e.lvl]} · ${r[0]}–${r[1]} kcal`;
+        val = num(e.kcal);
+      }
       return `
         <div class="entry">
-          <span class="emoji" aria-hidden="true">${c.emoji}</span>
-          <div class="info">${c.name}<small>${LEVELS[e.lvl]} · ${r[0]}–${r[1]} kcal · ${clock(e.ts)} Uhr</small></div>
-          <span class="val">${num(e.kcal)}</span>
+          <span class="emoji" aria-hidden="true">${emoji}</span>
+          <div class="info">${name}<small>${detail} · ${clock(e.ts)} Uhr</small></div>
+          <span class="val${e.sport ? ' minus' : ''}">${val}</span>
           <button class="del" type="button" data-id="${e.id}" aria-label="Eintrag entfernen">✕</button>
         </div>`;
     }).join('') : '<div class="empty">Noch nichts eingetragen.</div>';
 
+    // Sport-Kacheln: Verbrauch fürs aktuelle Gewicht
+    $weight.value = weight;
+    for (const tile of $pageSport.querySelectorAll('.tile')) {
+      tile.querySelector('.range').textContent = `−${num(sportKcal(tile.dataset.cat, +tile.dataset.lvl))} kcal`;
+    }
+
     // Zähler auf den Icons
     const counts = {};
-    for (const e of state.entries) counts[`${e.cat}-${e.lvl}`] = (counts[`${e.cat}-${e.lvl}`] || 0) + 1;
-    for (const tile of $pageAdd.querySelectorAll('.tile')) {
+    for (const e of entries) counts[`${e.cat}-${e.lvl}`] = (counts[`${e.cat}-${e.lvl}`] || 0) + 1;
+    for (const tile of document.querySelectorAll('.tile')) {
       const c = counts[`${tile.dataset.cat}-${tile.dataset.lvl}`] || 0;
       const badge = tile.querySelector('.badge');
       badge.hidden = c === 0;
@@ -441,18 +564,16 @@
   }
 
   // ---------- Reiter ----------
-  const $tabAdd = document.getElementById('tabAdd');
-  const $tabDay = document.getElementById('tabDay');
-  function showTab(isDay) {
-    $tabAdd.setAttribute('aria-selected', String(!isDay));
-    $tabDay.setAttribute('aria-selected', String(isDay));
-    $pageAdd.hidden = isDay;
-    document.getElementById('pageDay').hidden = !isDay;
+  const TABS = [['tabAdd', 'pageAdd'], ['tabSport', 'pageSport'], ['tabDay', 'pageDay']];
+  function showTab(tabId) {
+    for (const [t, p] of TABS) {
+      document.getElementById(t).setAttribute('aria-selected', String(t === tabId));
+      document.getElementById(p).hidden = t !== tabId;
+    }
     checkDay();
     window.scrollTo(0, 0);
   }
-  $tabAdd.addEventListener('click', () => showTab(false));
-  $tabDay.addEventListener('click', () => showTab(true));
+  for (const [t] of TABS) document.getElementById(t).addEventListener('click', () => showTab(t));
 
   // Start
   load();
