@@ -210,6 +210,29 @@
     .entry .info { flex: 1; min-width: 0; }
     .entry .info small { display: block; color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
     .entry .val { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .entry button.val {
+      font-size: 1rem;
+      color: var(--text);
+      background: transparent;
+      padding: 6px 4px;
+      border-radius: 8px;
+      border-bottom: 1px dashed var(--muted);
+      border-bottom-left-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+    .entry button.val.minus { color: var(--accent); }
+    .entry .val-input {
+      width: 76px;
+      font: inherit;
+      font-weight: 700;
+      text-align: right;
+      padding: 6px 8px;
+      color: var(--text);
+      background: var(--bg);
+      border: 2px solid var(--accent);
+      border-radius: 8px;
+    }
+    .entry .info small em { font-style: normal; color: var(--accent); }
     .entry .del {
       width: 36px;
       height: 36px;
@@ -232,6 +255,41 @@
     .btn-wide:disabled { opacity: 0.4; }
     .hint { color: var(--muted); font-size: 0.85rem; margin: 12px 4px 0; }
     .version { text-align: center; margin-top: 20px; font-size: 0.75rem; }
+
+    /* Favoriten */
+    .tile.fav { --lc: var(--accent); }
+    .tile.fav .amount { font-size: 0.7rem; color: var(--muted); font-weight: 500; }
+
+    /* Info-Tabellen */
+    .info-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .info-table th {
+      text-align: left;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 4px 4px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .info-table td { padding: 7px 4px; vertical-align: top; }
+    .info-table tr + tr td { border-top: 1px solid var(--border); }
+    .info-table .amt { color: var(--muted); white-space: nowrap; }
+    .info-table .kc { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .info-table th.kc { font-weight: 600; }
+    .info-table .qty {
+      width: 58px;
+      font: inherit;
+      text-align: right;
+      padding: 3px 5px;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      -moz-appearance: textfield;
+    }
+    .info-table .qty::-webkit-outer-spin-button,
+    .info-table .qty::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .info-table .qty.changed { border-color: var(--accent); }
+    .info-table .kc.changed { color: var(--accent); }
 
     /* Rückmeldung nach dem Antippen */
     .toast {
@@ -266,6 +324,7 @@
     <button id="tabAdd" role="tab" aria-selected="true" aria-controls="pageAdd" type="button">Kalorien</button>
     <button id="tabSport" role="tab" aria-selected="false" aria-controls="pageSport" type="button">Sport</button>
     <button id="tabDay" role="tab" aria-selected="false" aria-controls="pageDay" type="button">Bilanz</button>
+    <button id="tabInfo" role="tab" aria-selected="false" aria-controls="pageInfo" type="button">Info</button>
   </nav>
 
   <section id="pageAdd" role="tabpanel"></section>
@@ -276,7 +335,7 @@
       <span class="field"><input id="weight" type="number" inputmode="decimal" min="30" max="250" step="0.5"> kg</span>
     </div>
     <div id="sportCats"></div>
-    <p class="hint">Verbrauch = MET-Wert × Gewicht × Dauer. Ändert sich das Gewicht, werden die heutigen Sport-Einträge neu berechnet.</p>
+    <p class="hint">Verbrauch = MET-Wert × Gewicht × Dauer, bei Kraftübungen Richtwert je Wiederholung × Gewicht. Ändert sich das Gewicht, werden die heutigen Sport-Einträge neu berechnet (außer von Hand angepasste).</p>
   </section>
 
   <section id="pageDay" role="tabpanel" hidden>
@@ -288,10 +347,12 @@
     </div>
     <div class="card" id="list"></div>
     <button id="clearAll" class="btn-wide" type="button">Alles löschen</button>
-    <p class="hint">Essen zählt jeweils mit dem Mittelwert des Bereichs, Sport nach Dauer und Gewicht. Am nächsten Tag wird die Liste automatisch geleert.</p>
+    <p class="hint">Tippe auf einen Wert, um ihn anzupassen. Essen zählt sonst mit dem Mittelwert des Bereichs, Sport nach Dauer und Gewicht. Am nächsten Tag wird die Liste automatisch geleert.</p>
   </section>
 
-  <p class="hint version">Version v2</p>
+  <section id="pageInfo" role="tabpanel" hidden></section>
+
+  <p class="hint version">Version v4</p>
 </main>
 
 <div class="toast" id="toast" role="status" aria-live="polite">
@@ -351,28 +412,128 @@
       ]
     }
   ];
+  // Favoriten: feste Portion mit festem Wert. Neue Favoriten einfach hier ergänzen.
+  const FAVORITES = [
+    { id: 'cappuccino', name: 'Cappuccino', emoji: '☕', amount: '200 mL', kcal: 80 }
+  ];
+  const FAV = Object.fromEntries(FAVORITES.map(f => [f.id, f]));
+
+  // Info-Reiter: Richtwerte pro üblicher Portion (wird nach kcal sortiert angezeigt)
+  const INFO = [
+    {
+      name: 'Getränke', emoji: '🥤', items: [
+        ['Wasser / Mineralwasser', '500 mL', 0],
+        ['Kaffee schwarz', '200 mL', 4],
+        ['Cappuccino', '200 mL', 80],
+        ['Milch, fettarm 1,5 %', '200 mL', 94],
+        ['Vollmilch 3,5 %', '200 mL', 130],
+        ['Sekt', '100 mL', 80],
+        ['Orangensaft', '200 mL', 88],
+        ['Apfelsaft', '200 mL', 92],
+        ['Apfelschorle (1:1)', '500 mL', 115],
+        ['Cola', '330 mL', 140],
+        ['Smoothie', '250 mL', 140],
+        ['Weißwein', '200 mL', 150],
+        ['Aperol Spritz', '200 mL', 150],
+        ['Latte macchiato', '300 mL', 160],
+        ['Rotwein', '200 mL', 160],
+        ['Gin Tonic', '250 mL', 160],
+        ['Radler', '500 mL', 200],
+        ['Kakao mit Vollmilch', '250 mL', 200],
+        ['Pils', '500 mL', 210],
+        ['Mojito', '300 mL', 220],
+        ['Weißbier', '500 mL', 230],
+        ['Milchshake', '400 mL', 400],
+        ['Piña Colada', '300 mL', 450]
+      ]
+    },
+    {
+      name: 'Fingerfood', emoji: '🥨', items: [
+        ['Oliven', '50 g', 75],
+        ['Bruschetta (1 Stück)', '60 g', 100],
+        ['Gemüsesticks mit Kräuterdip', '130 g', 110],
+        ['Hummus', '50 g', 140],
+        ['Käsewürfel (Gouda)', '50 g', 180],
+        ['Erdnüsse, geröstet', '30 g', 180],
+        ['Laugenbrezel', '80 g', 220],
+        ['Sushi Maki (6 Stück)', '150 g', 225],
+        ['Mini-Frühlingsrollen (4 Stück)', '100 g', 230],
+        ['Frikadelle', '100 g', 250],
+        ['Kartoffelchips', '50 g', 270],
+        ['Brötchen mit Käse', '120 g', 330],
+        ['Mozzarella-Sticks (5 Stück)', '120 g', 360],
+        ['Pommes frites', '150 g', 430],
+        ['Nachos mit Käse', '150 g', 450],
+        ['Chicken Wings (6 Stück)', '200 g', 480],
+        ['Currywurst mit Soße', '200 g', 520]
+      ]
+    },
+    {
+      name: 'Speisen', emoji: '🍝', items: [
+        ['Kugel Eis', '70 g', 140],
+        ['Tomatensuppe', '300 mL', 150],
+        ['Gemischter Salat mit Dressing', '200 g', 150],
+        ['Rührei aus 3 Eiern', '150 g', 250],
+        ['Müsli mit Milch', '250 g', 320],
+        ['Käsekuchen (1 Stück)', '120 g', 330],
+        ['Tiramisu', '150 g', 400],
+        ['Kartoffelsalat mit Mayo', '250 g', 400],
+        ['Caesar Salad', '300 g', 450],
+        ['Hähnchenbrust mit Reis & Gemüse', '400 g', 480],
+        ['Chili con Carne', '400 g', 480],
+        ['Gemüsecurry mit Reis', '400 g', 520],
+        ['Lachs mit Kartoffeln & Gemüse', '400 g', 550],
+        ['Lasagne', '400 g', 640],
+        ['Spaghetti Bolognese', '450 g', 650],
+        ['Cheeseburger (groß)', '250 g', 650],
+        ['Döner Kebab', '400 g', 720],
+        ['Pizza Margherita', '350 g', 850],
+        ['Käsespätzle', '400 g', 880],
+        ['Schnitzel mit Pommes', '450 g', 950],
+        ['Schweinebraten mit Knödel & Soße', '500 g', 950],
+        ['Pizza Salami', '380 g', 1000]
+      ]
+    }
+  ];
+
   // Sport: MET-Werte (Compendium of Physical Activities), Verbrauch = MET × kg × Stunden
   const MINUTES = [15, 30, 45, 60];
   const SPORTS = [
     { id: 'spazieren', name: 'Spazieren', emoji: '🚶', met: 3.5, pace: 'zügig, ca. 5 km/h' },
     { id: 'joggen', name: 'Joggen', emoji: '🏃', met: 9.0, pace: 'locker, ca. 9–10 km/h' },
-    { id: 'rad', name: 'Radfahren', emoji: '🚴', met: 7.0, pace: 'ca. 18–20 km/h' }
+    { id: 'rad', name: 'Radfahren', emoji: '🚴', met: 7.0, pace: 'ca. 18–20 km/h' },
+    // Kraftübungen: Anzahl statt Zeit, Richtwert kcal je Wiederholung und kg Körpergewicht
+    { id: 'liegestuetz', name: 'Liegestütze', emoji: '💪', reps: [20, 40], perRepKg: 0.005, pace: 'klassisch, Knie gestreckt' },
+    { id: 'situps', name: 'Situps', emoji: '🧘', reps: [30, 60], perRepKg: 0.0035, pace: 'ganz aufrichten' },
+    { id: 'kniebeugen', name: 'Kniebeugen', emoji: '🦵', reps: [30, 60], perRepKg: 0.0045, pace: 'ohne Zusatzgewicht' }
   ];
   const SPORT = Object.fromEntries(SPORTS.map(s => [s.id, s]));
   const WEIGHT_KEY = 'kalorienzaehler-gewicht';
   let weight = 88;
-  const sportKcal = (sid, lvl) => Math.round(SPORT[sid].met * weight * MINUTES[lvl] / 60);
-  const entryKcal = e => e.sport ? sportKcal(e.cat, e.lvl) : e.kcal;
+  const sportKcal = (sid, lvl) => {
+    const s = SPORT[sid];
+    return s.reps
+      ? Math.round(s.perRepKg * weight * s.reps[lvl])
+      : Math.round(s.met * weight * MINUTES[lvl] / 60);
+  };
+  const sportAmount = (sid, lvl) => SPORT[sid].reps ? `${SPORT[sid].reps[lvl]}×` : `${MINUTES[lvl]} min`;
+  // Von Hand angepasste Einträge (edited) behalten ihren kcal-Wert, auch beim Sport
+  const entryKcal = e => e.sport && !e.edited ? sportKcal(e.cat, e.lvl) : e.kcal;
 
   const CAT = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
   const mean = r => Math.round((r[0] + r[1]) / 2);
+  const defaultKcal = e => e.sport ? sportKcal(e.cat, e.lvl) : e.fav ? FAV[e.fav].kcal : mean(CAT[e.cat].levels[e.lvl].range);
+  const known = e => e.sport ? SPORT[e.cat] : e.fav ? FAV[e.fav] : CAT[e.cat];
+  const tileKey = e => e.fav ? `fav-${e.fav}` : `${e.cat}-${e.lvl}`;
   const num = n => n.toLocaleString('de-DE');
   const pad = n => String(n).padStart(2, '0');
   const dateKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const clock = ts => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
-  // Gespeichert: { day: 'YYYY-MM-DD', entries: [{ id, cat, lvl, kcal, ts }] }
-  // Sport-Einträge: { id, sport: true, cat: Sportart, lvl: Index in MINUTES, ts } – kcal wird live berechnet
+  // Gespeichert: { day: 'YYYY-MM-DD', entries: [{ id, cat, lvl, kcal, ts, edited? }] }
+  // Favoriten-Einträge: { id, fav: Favoriten-id, kcal, ts, edited? }
+  // Sport-Einträge: { id, sport: true, cat: Sportart, lvl: Index in MINUTES, ts } – kcal wird live berechnet,
+  // außer edited: true, dann gilt das gespeicherte kcal
   let state = { day: dateKey(new Date()), entries: [] };
 
   function load() {
@@ -396,7 +557,22 @@
 
   // ---------- Erfassen ----------
   const $pageAdd = document.getElementById('pageAdd');
-  $pageAdd.innerHTML = CATEGORIES.map(c => `
+  $pageAdd.innerHTML = `
+    <div class="cat">
+      <h2>⭐ Favoriten</h2>
+      <div class="levels">
+        ${FAVORITES.map(f => `
+          <div class="level">
+            <button class="tile fav" type="button" data-fav="${f.id}" aria-label="${f.name} ${f.amount}, ${f.kcal} kcal hinzufügen">
+              <span class="emoji" aria-hidden="true">${f.emoji}</span>
+              <span class="name">${f.name}</span>
+              <span class="amount">${f.amount}</span>
+              <span class="range">${f.kcal} kcal</span>
+              <span class="badge" hidden></span>
+            </button>
+          </div>`).join('')}
+      </div>
+    </div>` + CATEGORIES.map(c => `
     <div class="cat">
       <h2>${c.emoji} ${c.name}</h2>
       <div class="levels">
@@ -420,6 +596,17 @@
     const tile = e.target.closest('.tile');
     if (!tile) return;
     checkDay();
+    if (tile.dataset.fav) {
+      const f = FAV[tile.dataset.fav];
+      const entry = { id: Date.now() + Math.random(), fav: f.id, kcal: f.kcal, ts: Date.now() };
+      state.entries.push(entry);
+      save();
+      render();
+      lastAdded = entry.id;
+      showToast(`+${num(entry.kcal)} kcal · ${f.name} ${f.amount}`);
+      if (navigator.vibrate) navigator.vibrate(15);
+      return;
+    }
     const cat = tile.dataset.cat, lvl = +tile.dataset.lvl;
     const entry = { id: Date.now() + Math.random(), cat, lvl, kcal: mean(CAT[cat].levels[lvl].range), ts: Date.now() };
     state.entries.push(entry);
@@ -432,23 +619,28 @@
 
   // ---------- Sport ----------
   const $pageSport = document.getElementById('pageSport');
-  document.getElementById('sportCats').innerHTML = SPORTS.map(s => `
+  document.getElementById('sportCats').innerHTML = SPORTS.map(s => {
+    const steps = s.reps || MINUTES;
+    // Bei zwei Stufen: Farben grün und orange, damit "schwer" erkennbar bleibt
+    const color = i => steps.length === 2 ? i * 2 + 1 : i + 1;
+    return `
     <div class="cat">
       <h2>${s.emoji} ${s.name}<small>${s.pace}</small></h2>
       <div class="levels">
-        ${MINUTES.map((m, i) => `
+        ${steps.map((m, i) => `
           <div class="level">
-            <button class="tile" type="button" data-cat="${s.id}" data-lvl="${i}" style="--lc: var(--l${i + 1})"
-                    aria-label="${s.name} ${m} Minuten hinzufügen">
+            <button class="tile" type="button" data-cat="${s.id}" data-lvl="${i}" style="--lc: var(--l${color(i)})"
+                    aria-label="${s.name} ${s.reps ? m + ' Wiederholungen' : m + ' Minuten'} hinzufügen">
               <span class="emoji" aria-hidden="true">${s.emoji}</span>
-              <span class="dots" aria-hidden="true">${[0, 1, 2, 3].map(d => `<i class="${d <= i ? '' : 'off'}"></i>`).join('')}</span>
-              <span class="name">${m} min</span>
+              <span class="dots" aria-hidden="true">${steps.map((_, d) => `<i class="${d <= i ? '' : 'off'}"></i>`).join('')}</span>
+              <span class="name">${sportAmount(s.id, i)}</span>
               <span class="range"></span>
               <span class="badge" hidden></span>
             </button>
           </div>`).join('')}
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 
   $pageSport.addEventListener('click', e => {
     const tile = e.target.closest('.tile');
@@ -460,7 +652,7 @@
     save();
     render();
     lastAdded = entry.id;
-    showToast(`−${num(sportKcal(cat, lvl))} kcal · ${SPORT[cat].name} ${MINUTES[lvl]} min`);
+    showToast(`−${num(sportKcal(cat, lvl))} kcal · ${SPORT[cat].name} ${sportAmount(cat, lvl)}`);
     if (navigator.vibrate) navigator.vibrate(15);
   });
 
@@ -500,8 +692,46 @@
   }
   $list.addEventListener('click', e => {
     const btn = e.target.closest('.del');
-    if (btn) removeEntry(+btn.dataset.id);
+    if (btn) return removeEntry(+btn.dataset.id);
+    const val = e.target.closest('button.val');
+    if (val) startEdit(val);
   });
+
+  // Fine-Tuning: Wert antippen -> Zahl eintippen, Enter/Wegtippen übernimmt, Esc bricht ab.
+  // Gibt man den Standardwert ein, gilt der Eintrag wieder als nicht angepasst.
+  function startEdit(btn) {
+    const entry = state.entries.find(x => x.id === +btn.dataset.id);
+    if (!entry) return;
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.inputMode = 'numeric';
+    input.min = '0';
+    input.max = '9999';
+    input.step = '1';
+    input.className = 'val-input';
+    input.value = entryKcal(entry);
+    input.setAttribute('aria-label', 'kcal eingeben');
+    btn.replaceWith(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = ok => {
+      if (done) return;
+      done = true;
+      const v = Math.round(parseFloat(String(input.value).replace(',', '.')));
+      if (ok && Number.isFinite(v) && v >= 0 && v <= 9999 && v !== entryKcal(entry)) {
+        entry.edited = v !== defaultKcal(entry);
+        if (entry.edited || !entry.sport) entry.kcal = v; else delete entry.kcal;
+        save();
+      }
+      render();
+    };
+    input.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') finish(true);
+      else if (ev.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+  }
   document.getElementById('clearAll').addEventListener('click', () => {
     if (!state.entries.length) return;
     if (!confirm('Alle Einträge von heute löschen?')) return;
@@ -512,8 +742,8 @@
 
   function render() {
     // Unbekannte Einträge (z. B. aus älteren Versionen) überspringen
-    const entries = state.entries.filter(e => e.sport ? SPORT[e.cat] : CAT[e.cat]);
-    const food = entries.filter(e => !e.sport).reduce((s, e) => s + e.kcal, 0);
+    const entries = state.entries.filter(known);
+    const food = entries.filter(e => !e.sport).reduce((s, e) => s + entryKcal(e), 0);
     const sport = entries.filter(e => e.sport).reduce((s, e) => s + entryKcal(e), 0);
     const net = food - sport;
     document.getElementById('headTotal').textContent = `${num(net)} kcal`;
@@ -529,19 +759,25 @@
       if (e.sport) {
         const s = SPORT[e.cat];
         emoji = s.emoji; name = s.name;
-        detail = `${MINUTES[e.lvl]} min · ${s.pace}`;
+        detail = `${s.reps ? `${s.reps[e.lvl]} Wiederholungen` : `${MINUTES[e.lvl]} min`} · ${s.pace}`;
         val = `−${num(entryKcal(e))}`;
+      } else if (e.fav) {
+        const f = FAV[e.fav];
+        emoji = f.emoji; name = f.name;
+        detail = `${f.amount} · Favorit`;
+        val = num(entryKcal(e));
       } else {
         const c = CAT[e.cat], r = c.levels[e.lvl].range;
         emoji = c.emoji; name = c.name;
         detail = `${LEVELS[e.lvl]} · ${r[0]}–${r[1]} kcal`;
-        val = num(e.kcal);
+        val = num(entryKcal(e));
       }
+      if (e.edited) detail += ` · <em>angepasst, statt ${num(defaultKcal(e))}</em>`;
       return `
         <div class="entry">
           <span class="emoji" aria-hidden="true">${emoji}</span>
           <div class="info">${name}<small>${detail} · ${clock(e.ts)} Uhr</small></div>
-          <span class="val${e.sport ? ' minus' : ''}">${val}</span>
+          <button class="val${e.sport ? ' minus' : ''}" type="button" data-id="${e.id}" aria-label="Wert ändern, aktuell ${val} kcal">${val}</button>
           <button class="del" type="button" data-id="${e.id}" aria-label="Eintrag entfernen">✕</button>
         </div>`;
     }).join('') : '<div class="empty">Noch nichts eingetragen.</div>';
@@ -554,17 +790,50 @@
 
     // Zähler auf den Icons
     const counts = {};
-    for (const e of entries) counts[`${e.cat}-${e.lvl}`] = (counts[`${e.cat}-${e.lvl}`] || 0) + 1;
+    for (const e of entries) counts[tileKey(e)] = (counts[tileKey(e)] || 0) + 1;
     for (const tile of document.querySelectorAll('.tile')) {
-      const c = counts[`${tile.dataset.cat}-${tile.dataset.lvl}`] || 0;
+      const c = counts[tileKey(tile.dataset)] || 0;
       const badge = tile.querySelector('.badge');
       badge.hidden = c === 0;
       badge.textContent = c;
     }
   }
 
+  // ---------- Info ----------
+  document.getElementById('pageInfo').innerHTML = INFO.map(g => `
+    <div class="cat">
+      <h2>${g.emoji} ${g.name}</h2>
+      <table class="info-table">
+        <thead><tr><th>Name</th><th>Menge</th><th class="kc">kcal</th></tr></thead>
+        <tbody>
+          ${g.items.slice().sort((a, b) => a[2] - b[2]).map(([n, a, k]) => {
+            const [, qty, unit] = a.match(/^(\d+)\s*(.+)$/);
+            return `
+            <tr><td>${n}</td>
+              <td class="amt"><input class="qty" type="number" inputmode="numeric" min="0" max="5000" step="1"
+                    value="${qty}" data-qty="${qty}" data-kcal="${k}" aria-label="Menge ${n} in ${unit}"> ${unit}</td>
+              <td class="kc">${num(k)}</td></tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>`).join('') +
+    '<p class="hint">Richtwerte pro üblicher Portion, sortiert nach Kalorien. Je nach Rezept und Zubereitung sind ±20 % normal. Mengen lassen sich zum Umrechnen ändern; beim nächsten Öffnen gelten wieder die Standardwerte.</p>';
+
+  // Menge geändert -> kcal anteilig umrechnen (nur Anzeige, wird nicht gespeichert)
+  document.getElementById('pageInfo').addEventListener('input', e => {
+    const input = e.target.closest('.qty');
+    if (!input) return;
+    const base = +input.dataset.qty, kcal = +input.dataset.kcal;
+    const v = parseFloat(String(input.value).replace(',', '.'));
+    const cell = input.closest('tr').querySelector('.kc');
+    const changed = Number.isFinite(v) && v >= 0 && v !== base;
+    cell.textContent = num(Number.isFinite(v) && v >= 0 ? Math.round(kcal * v / base) : kcal);
+    input.classList.toggle('changed', changed);
+    cell.classList.toggle('changed', changed);
+  });
+
   // ---------- Reiter ----------
-  const TABS = [['tabAdd', 'pageAdd'], ['tabSport', 'pageSport'], ['tabDay', 'pageDay']];
+  const TABS = [['tabAdd', 'pageAdd'], ['tabSport', 'pageSport'], ['tabDay', 'pageDay'], ['tabInfo', 'pageInfo']];
   function showTab(tabId) {
     for (const [t, p] of TABS) {
       document.getElementById(t).setAttribute('aria-selected', String(t === tabId));

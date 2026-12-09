@@ -1,6 +1,6 @@
 // Bei Änderungen an den Dateien die Versionsnummer erhöhen, damit das Handy neu lädt.
 // Die Anzeige "Version vX" unten in index.html dann ebenfalls anpassen.
-const CACHE = 'kalorienzaehler-v2';
+const CACHE = 'kalorienzaehler-v4';
 const FILES = [
   './',
   'index.html',
