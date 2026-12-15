@@ -352,7 +352,7 @@
 
   <section id="pageInfo" role="tabpanel" hidden></section>
 
-  <p class="hint version">Version v4</p>
+  <p class="hint version">Version v5</p>
 </main>
 
 <div class="toast" id="toast" role="status" aria-live="polite">
@@ -391,6 +391,15 @@
         { range: [150, 300], ex: ['Brezel', 'Tomatensuppe', '2–3 Canapés', 'Mini-Frühlingsrollen'] },
         { range: [300, 450], ex: ['belegtes Brötchen', 'Mozzarella-Sticks', 'Chicken Wings (6 Stück)'] },
         { range: [450, 700], ex: ['Currywurst mit Brötchen', 'Pommes mit Mayo', 'überbackene Nachos'] }
+      ]
+    },
+    {
+      id: 'snack', name: 'Snack', emoji: '🍫',
+      levels: [
+        { range: [50, 150], ex: ['Apfel oder Banane', 'Handvoll Gummibärchen', '4 Butterkekse', 'Müsliriegel'] },
+        { range: [150, 250], ex: ['Handvoll Nüsse (30 g)', 'Croissant', 'Studentenfutter', 'kleiner Schokoriegel'] },
+        { range: [250, 400], ex: ['Tüte Chips (50 g)', 'halbe Tafel Schokolade', 'Donut', 'Franzbrötchen'] },
+        { range: [400, 650], ex: ['Tafel Schokolade (100 g)', 'Tüte Chips (100 g)', 'Tüte Gummibärchen (175 g)'] }
       ]
     },
     {
@@ -454,18 +463,37 @@
         ['Gemüsesticks mit Kräuterdip', '130 g', 110],
         ['Hummus', '50 g', 140],
         ['Käsewürfel (Gouda)', '50 g', 180],
-        ['Erdnüsse, geröstet', '30 g', 180],
         ['Laugenbrezel', '80 g', 220],
         ['Sushi Maki (6 Stück)', '150 g', 225],
         ['Mini-Frühlingsrollen (4 Stück)', '100 g', 230],
         ['Frikadelle', '100 g', 250],
-        ['Kartoffelchips', '50 g', 270],
         ['Brötchen mit Käse', '120 g', 330],
         ['Mozzarella-Sticks (5 Stück)', '120 g', 360],
         ['Pommes frites', '150 g', 430],
         ['Nachos mit Käse', '150 g', 450],
         ['Chicken Wings (6 Stück)', '200 g', 480],
         ['Currywurst mit Soße', '200 g', 520]
+      ]
+    },
+    {
+      name: 'Snacks', emoji: '🍫', items: [
+        ['Reiswaffeln (2 Stück)', '20 g', 75],
+        ['Apfel', '150 g', 80],
+        ['Gummibärchen', '30 g', 100],
+        ['Müsliriegel', '25 g', 100],
+        ['Banane', '120 g', 105],
+        ['Salzstangen', '30 g', 105],
+        ['Butterkekse (4 Stück)', '25 g', 110],
+        ['Vollmilchschokolade (5 Stückchen)', '25 g', 135],
+        ['Studentenfutter', '30 g', 145],
+        ['Erdnüsse, geröstet', '30 g', 180],
+        ['Croissant', '60 g', 240],
+        ['Schokoriegel', '50 g', 245],
+        ['Kartoffelchips', '50 g', 270],
+        ['Donut', '70 g', 290],
+        ['Franzbrötchen', '90 g', 330],
+        ['Tafel Vollmilchschokolade', '100 g', 535],
+        ['Kartoffelchips (große Tüte)', '100 g', 540]
       ]
     },
     {
@@ -503,7 +531,7 @@
     { id: 'joggen', name: 'Joggen', emoji: '🏃', met: 9.0, pace: 'locker, ca. 9–10 km/h' },
     { id: 'rad', name: 'Radfahren', emoji: '🚴', met: 7.0, pace: 'ca. 18–20 km/h' },
     // Kraftübungen: Anzahl statt Zeit, Richtwert kcal je Wiederholung und kg Körpergewicht
-    { id: 'liegestuetz', name: 'Liegestütze', emoji: '💪', reps: [20, 40], perRepKg: 0.005, pace: 'klassisch, Knie gestreckt' },
+    { id: 'liegestuetz', name: 'Liegestütze', emoji: '💪', reps: [10, 30], perRepKg: 0.005, pace: 'klassisch, Knie gestreckt' },
     { id: 'situps', name: 'Situps', emoji: '🧘', reps: [30, 60], perRepKg: 0.0035, pace: 'ganz aufrichten' },
     { id: 'kniebeugen', name: 'Kniebeugen', emoji: '🦵', reps: [30, 60], perRepKg: 0.0045, pace: 'ohne Zusatzgewicht' }
   ];
