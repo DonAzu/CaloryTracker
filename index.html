@@ -82,8 +82,9 @@
     }
     .tabs button {
       flex: 1;
-      font-size: 1rem;
-      padding: 10px;
+      min-width: 0;
+      font-size: 0.88rem;
+      padding: 10px 2px;
       color: var(--muted);
       background: transparent;
       border-radius: 10px;
@@ -259,6 +260,7 @@
     /* Favoriten */
     .tile.fav { --lc: var(--accent); }
     .tile.fav .amount { font-size: 0.7rem; color: var(--muted); font-weight: 500; }
+    .tile.fav .name { text-align: center; line-height: 1.2; hyphens: auto; overflow-wrap: anywhere; padding: 0 2px; }
 
     /* Info-Tabellen */
     .info-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
@@ -321,13 +323,16 @@
   </div>
 
   <nav class="tabs" role="tablist">
-    <button id="tabAdd" role="tab" aria-selected="true" aria-controls="pageAdd" type="button">Kalorien</button>
+    <button id="tabFav" role="tab" aria-selected="true" aria-controls="pageFav" type="button">Favoriten</button>
+    <button id="tabAdd" role="tab" aria-selected="false" aria-controls="pageAdd" type="button">Kalorien</button>
     <button id="tabSport" role="tab" aria-selected="false" aria-controls="pageSport" type="button">Sport</button>
     <button id="tabDay" role="tab" aria-selected="false" aria-controls="pageDay" type="button">Bilanz</button>
     <button id="tabInfo" role="tab" aria-selected="false" aria-controls="pageInfo" type="button">Info</button>
   </nav>
 
-  <section id="pageAdd" role="tabpanel"></section>
+  <section id="pageFav" role="tabpanel"></section>
+
+  <section id="pageAdd" role="tabpanel" hidden></section>
 
   <section id="pageSport" role="tabpanel" hidden>
     <div class="weight">
@@ -352,7 +357,7 @@
 
   <section id="pageInfo" role="tabpanel" hidden></section>
 
-  <p class="hint version">Version v5</p>
+  <p class="hint version">Version v8</p>
 </main>
 
 <div class="toast" id="toast" role="status" aria-live="polite">
@@ -421,10 +426,34 @@
       ]
     }
   ];
-  // Favoriten: feste Portion mit festem Wert. Neue Favoriten einfach hier ergänzen.
-  const FAVORITES = [
-    { id: 'cappuccino', name: 'Cappuccino', emoji: '☕', amount: '200 mL', kcal: 80 }
+  // Favoriten: feste Portion mit festem Wert, nach Gruppen sortiert.
+  // Neue Favoriten oder Gruppen einfach hier ergänzen (id muss eindeutig bleiben).
+  const FAV_GROUPS = [
+    {
+      name: 'Favorit Daily', emoji: '⭐', items: [
+        { id: 'cappuccino', name: 'Cappuccino', emoji: '☕', amount: '200 mL', kcal: 80 },
+        { id: 'spargelsuppe', name: 'Spargelcremesuppe', emoji: '🍲', amount: '250 mL', kcal: 150 }
+      ]
+    },
+    {
+      name: 'Favorit Beilagen', emoji: '🥔', items: [
+        { id: 'bratkartoffeln', name: 'Bratkartoffeln', emoji: '🥔', amount: '300 g', kcal: 420 },
+        { id: 'kartoffeln', name: 'Kartoffeln gekocht', emoji: '🥔', amount: '300 g', kcal: 210 },
+        { id: 'reis', name: 'Reis', emoji: '🍚', amount: '300 g', kcal: 390 },
+        { id: 'nudeln', name: 'Nudeln', emoji: '🍝', amount: '300 g', kcal: 450 }
+      ]
+    },
+    {
+      name: 'Favorit Fleisch & Fisch', emoji: '🍖', items: [
+        { id: 'fisch-gekocht', name: 'Fisch gekocht', emoji: '🐟', amount: '200 g', kcal: 180 },
+        { id: 'fisch-gebraten', name: 'Fisch gebraten', emoji: '🐟', amount: '200 g', kcal: 260 },
+        { id: 'backfisch', name: 'Backfisch', emoji: '🐟', amount: '200 g', kcal: 400 },
+        { id: 'steak', name: 'Steak gebraten', emoji: '🥩', amount: '200 g', kcal: 400 },
+        { id: 'bratwurst', name: 'Bratwurst', emoji: '🌭', amount: '2 × 100 g', kcal: 580 }
+      ]
+    }
   ];
+  const FAVORITES = FAV_GROUPS.flatMap(g => g.items);
   const FAV = Object.fromEntries(FAVORITES.map(f => [f.id, f]));
 
   // Info-Reiter: Richtwerte pro üblicher Portion (wird nach kcal sortiert angezeigt)
@@ -502,6 +531,16 @@
         ['Tomatensuppe', '300 mL', 150],
         ['Gemischter Salat mit Dressing', '200 g', 150],
         ['Rührei aus 3 Eiern', '150 g', 250],
+        ['Spargelcremesuppe', '250 mL', 150],
+        ['Kartoffeln gekocht', '300 g', 210],
+        ['Reis gekocht', '300 g', 390],
+        ['Bratkartoffeln', '300 g', 420],
+        ['Nudeln gekocht', '300 g', 450],
+        ['Fisch gekocht (z. B. Seelachs)', '200 g', 180],
+        ['Steak gebraten (Rumpsteak)', '200 g', 400],
+        ['Bratwurst (2 Stück)', '200 g', 580],
+        ['Fisch gebraten (natur)', '200 g', 260],
+        ['Backfisch (paniert)', '200 g', 400],
         ['Müsli mit Milch', '250 g', 320],
         ['Käsekuchen (1 Stück)', '120 g', 330],
         ['Tiramisu', '150 g', 400],
@@ -583,13 +622,13 @@
     }
   }
 
-  // ---------- Erfassen ----------
-  const $pageAdd = document.getElementById('pageAdd');
-  $pageAdd.innerHTML = `
+  // ---------- Favoriten ----------
+  const $pageFav = document.getElementById('pageFav');
+  $pageFav.innerHTML = FAV_GROUPS.map(g => `
     <div class="cat">
-      <h2>⭐ Favoriten</h2>
+      <h2>${g.emoji} ${g.name}</h2>
       <div class="levels">
-        ${FAVORITES.map(f => `
+        ${g.items.map(f => `
           <div class="level">
             <button class="tile fav" type="button" data-fav="${f.id}" aria-label="${f.name} ${f.amount}, ${f.kcal} kcal hinzufügen">
               <span class="emoji" aria-hidden="true">${f.emoji}</span>
@@ -600,7 +639,27 @@
             </button>
           </div>`).join('')}
       </div>
-    </div>` + CATEGORIES.map(c => `
+    </div>`).join('') +
+    '<p class="hint">Richtwerte pro üblicher Portion. Tippe in der Bilanz auf einen Wert, um ihn anzupassen.</p>';
+
+  let lastAdded = null;
+  $pageFav.addEventListener('click', e => {
+    const tile = e.target.closest('.tile');
+    if (!tile) return;
+    checkDay();
+    const f = FAV[tile.dataset.fav];
+    const entry = { id: Date.now() + Math.random(), fav: f.id, kcal: f.kcal, ts: Date.now() };
+    state.entries.push(entry);
+    save();
+    render();
+    lastAdded = entry.id;
+    showToast(`+${num(entry.kcal)} kcal · ${f.name} ${f.amount}`);
+    if (navigator.vibrate) navigator.vibrate(15);
+  });
+
+  // ---------- Erfassen ----------
+  const $pageAdd = document.getElementById('pageAdd');
+  $pageAdd.innerHTML = CATEGORIES.map(c => `
     <div class="cat">
       <h2>${c.emoji} ${c.name}</h2>
       <div class="levels">
@@ -619,22 +678,10 @@
       </div>
     </div>`).join('');
 
-  let lastAdded = null;
   $pageAdd.addEventListener('click', e => {
     const tile = e.target.closest('.tile');
     if (!tile) return;
     checkDay();
-    if (tile.dataset.fav) {
-      const f = FAV[tile.dataset.fav];
-      const entry = { id: Date.now() + Math.random(), fav: f.id, kcal: f.kcal, ts: Date.now() };
-      state.entries.push(entry);
-      save();
-      render();
-      lastAdded = entry.id;
-      showToast(`+${num(entry.kcal)} kcal · ${f.name} ${f.amount}`);
-      if (navigator.vibrate) navigator.vibrate(15);
-      return;
-    }
     const cat = tile.dataset.cat, lvl = +tile.dataset.lvl;
     const entry = { id: Date.now() + Math.random(), cat, lvl, kcal: mean(CAT[cat].levels[lvl].range), ts: Date.now() };
     state.entries.push(entry);
@@ -861,7 +908,7 @@
   });
 
   // ---------- Reiter ----------
-  const TABS = [['tabAdd', 'pageAdd'], ['tabSport', 'pageSport'], ['tabDay', 'pageDay'], ['tabInfo', 'pageInfo']];
+  const TABS = [['tabFav', 'pageFav'], ['tabAdd', 'pageAdd'], ['tabSport', 'pageSport'], ['tabDay', 'pageDay'], ['tabInfo', 'pageInfo']];
   function showTab(tabId) {
     for (const [t, p] of TABS) {
       document.getElementById(t).setAttribute('aria-selected', String(t === tabId));
